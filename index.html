@@ -62,8 +62,8 @@
 
     .tabs {
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 6px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
       background: var(--sec-bg);
       padding: 4px;
       border-radius: 12px;
@@ -72,12 +72,12 @@
     }
 
     .tab-btn {
-      padding: 8px 6px;
+      padding: 8px 4px;
       border-radius: 9px;
       border: none;
       background: transparent;
       color: var(--hint);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
     }
@@ -109,6 +109,37 @@
       background: var(--btn);
       color: var(--btn-text);
       border-color: var(--btn);
+    }
+
+    .pair-filter {
+      background: var(--sec-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+
+    .pair-filter-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--hint);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .pair-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .pair-arrow {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--hint);
     }
 
     .card {
@@ -232,6 +263,7 @@
     .st-open { background: #dbeafe; color: #1d4ed8; }
     .st-gift { background: #f3e8ff; color: #7e22ce; }
     .st-safe { background: #fef3c7; color: #b45309; }
+    .st-done { background: #e2e8f0; color: #475569; }
 
     .author-line {
       font-size: 11px;
@@ -338,6 +370,7 @@
 
   <div class="tabs">
     <button id="tabBoard" class="tab-btn active" onclick="switchTab('board')">📋 Доска</button>
+    <button id="tabMine" class="tab-btn" onclick="switchTab('mine')">👤 Мои</button>
     <button id="tabCreate" class="tab-btn" onclick="switchTab('create')">➕ Выложить</button>
     <button id="tabChat" class="tab-btn" onclick="switchTab('chat')">💬 Чат</button>
   </div>
@@ -350,6 +383,18 @@
       <button id="modeGift" class="mode-btn" onclick="setBoardMode('gift')">🎁 Отдам даром</button>
     </div>
 
+    <div class="pair-filter">
+      <div class="pair-filter-title">
+        <span>Фильтр пары: кого отдают ⇄ кого хотят</span>
+        <button class="secondary" style="padding:3px 8px;font-size:10.5px;" onclick="resetPairFilter()">Сброс</button>
+      </div>
+      <div class="pair-row">
+        <select id="filterGiveSelect" onchange="renderTrades()"></select>
+        <span class="pair-arrow">⇄</span>
+        <select id="filterWantSelect" onchange="renderTrades()"></select>
+      </div>
+    </div>
+
     <div class="row">
       <input type="text" id="searchBeastInput" placeholder="Поиск по зверьку или игроку..." oninput="renderTrades()" />
     </div>
@@ -357,7 +402,12 @@
     <div id="tradesContainer"></div>
   </div>
 
-  <!-- ВКЛАДКА 2: СОЗДАТЬ ОБМЕН ИЛИ ОТДАЧУ -->
+  <!-- ВКЛАДКА 2: МОИ ОБМЕНЫ И ОТДАЧИ -->
+  <div id="viewMine" class="hidden">
+    <div id="myTradesContainer"></div>
+  </div>
+
+  <!-- ВКЛАДКА 3: СОЗДАТЬ ОБМЕН ИЛИ ОТДАЧУ -->
   <div id="viewCreate" class="hidden">
     <div class="card">
       <div class="mode-switch" style="margin-bottom: 10px;">
@@ -384,7 +434,7 @@
     </div>
   </div>
 
-  <!-- ВКЛАДКА 3: ЧАТ ДОСКИ -->
+  <!-- ВКЛАДКА 4: ЧАТ ДОСКИ -->
   <div id="viewChat" class="hidden">
     <div class="card">
       <div style="font-weight: 800; font-size: 15px; margin-bottom: 8px;">💬 Чат кто что меняет и отдаёт</div>
@@ -473,6 +523,7 @@
           const val = snap.val() || {};
           trades = Object.keys(val).map(id => ({ id, ...val[id] })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
           renderTrades();
+          renderMyTrades();
         });
 
         db.ref('zverki_chat').limitToLast(60).on('value', snap => {
@@ -485,10 +536,12 @@
           usersMap = snap.val() || {};
           updateMyRatingHeader();
           renderTrades();
+          renderMyTrades();
           renderChat();
         });
       } else {
         renderTrades();
+        renderMyTrades();
         renderChat();
       }
     }
@@ -527,6 +580,16 @@
       document.getElementById('giveBeastSelect').innerHTML = opts;
       document.getElementById('wantBeastSelect').innerHTML = opts;
       document.getElementById('wantBeastSelect').selectedIndex = 1;
+
+      const filterOpts = `<option value="">Любой зверёк</option>` + opts;
+      document.getElementById('filterGiveSelect').innerHTML = filterOpts;
+      document.getElementById('filterWantSelect').innerHTML = filterOpts;
+    }
+
+    function resetPairFilter() {
+      document.getElementById('filterGiveSelect').value = '';
+      document.getElementById('filterWantSelect').value = '';
+      renderTrades();
     }
 
     function renderBeastFilterPills() {
@@ -567,12 +630,16 @@
 
     function switchTab(tab) {
       document.getElementById('viewBoard').classList.toggle('hidden', tab !== 'board');
+      document.getElementById('viewMine').classList.toggle('hidden', tab !== 'mine');
       document.getElementById('viewCreate').classList.toggle('hidden', tab !== 'create');
       document.getElementById('viewChat').classList.toggle('hidden', tab !== 'chat');
 
       document.getElementById('tabBoard').classList.toggle('active', tab === 'board');
+      document.getElementById('tabMine').classList.toggle('active', tab === 'mine');
       document.getElementById('tabCreate').classList.toggle('active', tab === 'create');
       document.getElementById('tabChat').classList.toggle('active', tab === 'chat');
+
+      if (tab === 'mine') renderMyTrades();
     }
 
     function validateExchangeUrl(rawUrl) {
@@ -641,7 +708,7 @@
 
       db.ref('zverki_trades').push(newTrade).then(() => {
         document.getElementById('giveLinkInput').value = '';
-        switchTab('board');
+        switchTab('mine');
       }).catch(err => alert('Ошибка сохранения: ' + err.message));
     }
 
@@ -738,13 +805,122 @@
       db.ref().update(updates);
     }
 
+    function renderTradeCard(t, allowCompletedView = false) {
+      const creatorInfo = getUserRatingText(t.creatorId, t.creatorName);
+      const isCreator = t.creatorId === myId;
+      const isPartner = t.partnerId === myId;
+      const isParticipant = isCreator || isPartner;
+      const isGift = t.type === 'gift';
+      const isCompleted = t.status === 'completed';
+
+      if (isCompleted && !allowCompletedView) return '';
+
+      if (isCompleted) {
+        return `
+          <div class="card" style="opacity:0.8;">
+            <div class="trade-top">
+              <div class="trade-swap">${isGift ? `🎁 Даром: ${t.giveBeast}` : `🐾 ${t.giveBeast} ⇄ ${t.wantBeast}`}</div>
+              <span class="status-badge st-done">Завершён</span>
+            </div>
+            <div class="author-line">
+              <span>Создал: <strong>${creatorInfo.name}</strong></span>
+              <span>${t.partnerName ? `Пара: <strong>${escapeHtml(t.partnerName)}</strong>` : ''}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      if (isGift) {
+        const actionsHtml = isCreator
+          ? `<button class="danger" onclick="cancelOrReportTrade('${t.id}')">Убрать отдачу</button>`
+          : `
+            <a href="${t.creatorLink}" target="_blank" style="flex:1;text-decoration:none;">
+              <button class="primary" style="width:100%;">🎁 Открыть ссылку и забрать</button>
+            </a>
+            <button class="success" onclick="claimGift('${t.id}')">✅ Забрал</button>
+          `;
+
+        return `
+          <div class="card">
+            <div class="trade-top">
+              <div class="trade-swap">🎁 Отдам даром: ${t.giveBeast}</div>
+              <span class="status-badge st-gift">Даром</span>
+            </div>
+            <div class="author-line">
+              <span>Отдаёт: <strong>${creatorInfo.name}</strong></span>
+              <span>${creatorInfo.badge}</span>
+            </div>
+            <div class="safe-box">
+              <div>Ссылка на передачу:</div>
+              <div class="link-box"><a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a></div>
+            </div>
+            <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
+          </div>
+        `;
+      }
+
+      let badgeHtml = '<span class="status-badge st-open">Ждёт пару</span>';
+      let safeHtml = `<div class="safe-box">🔒 Ссылка создателя в сейфе. Загрузи свою ссылку, чтобы открыть обе сразу.</div>`;
+      let actionsHtml = '';
+
+      if (t.status === 'waiting_partner') {
+        if (isCreator) {
+          actionsHtml = `<button class="danger" onclick="cancelOrReportTrade('${t.id}')">Удалить лот</button>`;
+        } else {
+          actionsHtml = `<button class="primary" style="flex:1;" onclick="openJoinModal('${t.id}')">🔒 Предложить обмен (загрузить ссылку)</button>`;
+        }
+      } else if (t.status === 'safe_unlocked') {
+        const partnerInfo = getUserRatingText(t.partnerId, t.partnerName);
+        badgeHtml = '<span class="status-badge st-safe">🔓 Сейф открыт</span>';
+        safeHtml = `
+          <div class="safe-box">
+            <div><strong>${creatorInfo.name}</strong> (${t.giveBeast}):</div>
+            <div class="link-box">${isParticipant ? `<a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a>` : '🔒 Скрыто (обмен уже в сейфе с другим участником)'}</div>
+            <div style="margin-top:6px;"><strong>${partnerInfo.name}</strong> (${t.wantBeast}):</div>
+            <div class="link-box">${isParticipant ? `<a href="${t.partnerLink}" target="_blank">${t.partnerLink}</a>` : '🔒 Скрыто'}</div>
+          </div>
+        `;
+
+        if (isParticipant) {
+          const myConfirmed = !!(t.confirmedBy && t.confirmedBy[myId]);
+          actionsHtml = `
+            <button class="success" style="flex:1;" ${myConfirmed ? 'disabled' : ''} onclick="confirmTradeSuccess('${t.id}')">
+              ${myConfirmed ? '✅ Ждём второго' : '✅ Зверёк получен'}
+            </button>
+            <button class="danger" onclick="cancelOrReportTrade('${t.id}')">⚠️ Отмена / Спор</button>
+          `;
+        }
+      }
+
+      return `
+        <div class="card">
+          <div class="trade-top">
+            <div class="trade-swap">🐾 ${t.giveBeast} ⇄ ${t.wantBeast}</div>
+            ${badgeHtml}
+          </div>
+          <div class="author-line">
+            <span>Автор: <strong>${creatorInfo.name}</strong></span>
+            <span>${creatorInfo.badge}</span>
+          </div>
+          ${safeHtml}
+          <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
+        </div>
+      `;
+    }
+
     function renderTrades() {
       const q = (document.getElementById('searchBeastInput').value || '').trim().toLowerCase();
+      const pairGive = document.getElementById('filterGiveSelect').value;
+      const pairWant = document.getElementById('filterWantSelect').value;
+
       const list = trades.filter(t => {
         if (t.status === 'completed') return false;
         const isGift = t.type === 'gift';
         if (boardMode === 'swap' && isGift) return false;
         if (boardMode === 'gift' && !isGift) return false;
+
+        if (pairGive && t.giveBeast !== pairGive) return false;
+        if (pairWant && t.wantBeast !== pairWant) return false;
 
         const matchBeast = selectedBeastFilter === 'all' || t.giveBeast === selectedBeastFilter || t.wantBeast === selectedBeastFilter;
         const matchQuery = !q
@@ -760,90 +936,18 @@
         return;
       }
 
-      el.innerHTML = list.map(t => {
-        const creatorInfo = getUserRatingText(t.creatorId, t.creatorName);
-        const isCreator = t.creatorId === myId;
-        const isPartner = t.partnerId === myId;
-        const isParticipant = isCreator || isPartner;
-        const isGift = t.type === 'gift';
+      el.innerHTML = list.map(t => renderTradeCard(t, false)).join('');
+    }
 
-        if (isGift) {
-          const actionsHtml = isCreator
-            ? `<button class="danger" onclick="cancelOrReportTrade('${t.id}')">Убрать отдачу</button>`
-            : `
-              <a href="${t.creatorLink}" target="_blank" style="flex:1;text-decoration:none;">
-                <button class="primary" style="width:100%;">🎁 Открыть ссылку и забрать</button>
-              </a>
-              <button class="success" onclick="claimGift('${t.id}')">✅ Забрал</button>
-            `;
+    function renderMyTrades() {
+      const mine = trades.filter(t => t.creatorId === myId || t.partnerId === myId);
+      const el = document.getElementById('myTradesContainer');
+      if (!mine.length) {
+        el.innerHTML = '<div class="card" style="text-align:center;color:var(--hint);font-size:13px;">У тебя пока нет выложенных обменов или отдач. Зайди во вкладку «➕ Выложить»!</div>';
+        return;
+      }
 
-          return `
-            <div class="card">
-              <div class="trade-top">
-                <div class="trade-swap">🎁 Отдам даром: ${t.giveBeast}</div>
-                <span class="status-badge st-gift">Даром</span>
-              </div>
-              <div class="author-line">
-                <span>Отдаёт: <strong>${creatorInfo.name}</strong></span>
-                <span>${creatorInfo.badge}</span>
-              </div>
-              <div class="safe-box">
-                <div>Ссылка на передачу:</div>
-                <div class="link-box"><a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a></div>
-              </div>
-              <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
-            </div>
-          `;
-        }
-
-        let badgeHtml = '<span class="status-badge st-open">Ждёт пару</span>';
-        let safeHtml = `<div class="safe-box">🔒 Ссылка создателя в сейфе. Загрузи свою ссылку, чтобы открыть обе сразу.</div>`;
-        let actionsHtml = '';
-
-        if (t.status === 'waiting_partner') {
-          if (isCreator) {
-            actionsHtml = `<button class="danger" onclick="cancelOrReportTrade('${t.id}')">Удалить лот</button>`;
-          } else {
-            actionsHtml = `<button class="primary" style="flex:1;" onclick="openJoinModal('${t.id}')">🔒 Предложить обмен (загрузить ссылку)</button>`;
-          }
-        } else if (t.status === 'safe_unlocked') {
-          const partnerInfo = getUserRatingText(t.partnerId, t.partnerName);
-          badgeHtml = '<span class="status-badge st-safe">🔓 Сейф открыт</span>';
-          safeHtml = `
-            <div class="safe-box">
-              <div><strong>${creatorInfo.name}</strong> (${t.giveBeast}):</div>
-              <div class="link-box">${isParticipant ? `<a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a>` : '🔒 Скрыто (обмен уже в сейфе с другим участником)'}</div>
-              <div style="margin-top:6px;"><strong>${partnerInfo.name}</strong> (${t.wantBeast}):</div>
-              <div class="link-box">${isParticipant ? `<a href="${t.partnerLink}" target="_blank">${t.partnerLink}</a>` : '🔒 Скрыто'}</div>
-            </div>
-          `;
-
-          if (isParticipant) {
-            const myConfirmed = !!(t.confirmedBy && t.confirmedBy[myId]);
-            actionsHtml = `
-              <button class="success" style="flex:1;" ${myConfirmed ? 'disabled' : ''} onclick="confirmTradeSuccess('${t.id}')">
-                ${myConfirmed ? '✅ Ждём второго' : '✅ Зверёк получен'}
-              </button>
-              <button class="danger" onclick="cancelOrReportTrade('${t.id}')">⚠️ Отмена / Спор</button>
-            `;
-          }
-        }
-
-        return `
-          <div class="card">
-            <div class="trade-top">
-              <div class="trade-swap">🐾 ${t.giveBeast} ⇄ ${t.wantBeast}</div>
-              ${badgeHtml}
-            </div>
-            <div class="author-line">
-              <span>Автор: <strong>${creatorInfo.name}</strong></span>
-              <span>${creatorInfo.badge}</span>
-            </div>
-            ${safeHtml}
-            <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
-          </div>
-        `;
-      }).join('');
+      el.innerHTML = mine.map(t => renderTradeCard(t, true)).join('');
     }
 
     function sendChatMessage() {
