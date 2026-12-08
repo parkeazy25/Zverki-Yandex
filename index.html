@@ -377,7 +377,7 @@
       <label style="font-size: 11px; color: var(--hint); display: block; margin-bottom: 4px;">Ссылка на передачу (market.yandex.ru/cc/...):</label>
       <input type="url" id="giveLinkInput" placeholder="https://market.yandex.ru/cc/..." style="margin-bottom: 6px;" />
       <div id="createHint" style="font-size: 11px; color: var(--hint); margin-bottom: 10px;">
-        В режиме обмена ссылка будет скрыта в сейфе, пока второй участник не загрузит свою ссылку.
+        Одну и ту же ссылку нельзя выложить повторно.
       </div>
 
       <button id="createSubmitBtn" class="primary" style="width: 100%;" onclick="createTrade()">🔒 Закрыть в сейф и выложить</button>
@@ -558,9 +558,6 @@
       const isGift = type === 'gift';
       document.getElementById('giveLabel').textContent = isGift ? 'Кого отдаёшь просто так:' : 'Кого отдаёшь (дубль):';
       document.getElementById('wantBlock').classList.toggle('hidden', isGift);
-      document.getElementById('createHint').textContent = isGift
-        ? 'Ссылка будет сразу доступна на доске, чтобы кто-нибудь забрал зверька.'
-        : 'В режиме обмена ссылка будет скрыта в сейфе, пока второй участник не загрузит свою ссылку.';
       document.getElementById('createSubmitBtn').textContent = isGift
         ? '🎁 Выложить отдачу даром'
         : '🔒 Закрыть в сейф и выложить';
@@ -593,6 +590,16 @@
       }
     }
 
+    function isLinkAlreadyUsed(url, excludeTradeId = null) {
+      const target = url.trim().toLowerCase();
+      return trades.some(t => {
+        if (excludeTradeId && t.id === excludeTradeId) return false;
+        const cLink = (t.creatorLink || '').trim().toLowerCase();
+        const pLink = (t.partnerLink || '').trim().toLowerCase();
+        return cLink === target || pLink === target;
+      });
+    }
+
     function createTrade() {
       const giveBeast = document.getElementById('giveBeastSelect').value;
       const wantBeast = createType === 'swap' ? document.getElementById('wantBeastSelect').value : null;
@@ -604,6 +611,10 @@
       }
       if (!linkCheck.ok) {
         alert(linkCheck.error);
+        return;
+      }
+      if (isLinkAlreadyUsed(linkCheck.url)) {
+        alert('Эта ссылка уже выкладывалась ранее');
         return;
       }
       if (!db) {
@@ -661,8 +672,8 @@
         alert(linkCheck.error);
         return;
       }
-      if (linkCheck.url === tr.creatorLink) {
-        alert('Нельзя вставить ту же самую ссылку, что у создателя лота');
+      if (linkCheck.url.toLowerCase() === (tr.creatorLink || '').toLowerCase() || isLinkAlreadyUsed(linkCheck.url, activeJoinTradeId)) {
+        alert('Эта ссылка уже использована — вставь другую ссылку');
         return;
       }
 
