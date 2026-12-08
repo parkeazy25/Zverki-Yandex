@@ -99,6 +99,17 @@
       font-weight: 600;
     }
 
+    .ban-banner {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
     .mode-switch {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
@@ -223,6 +234,12 @@
       cursor: pointer;
     }
 
+    button.mini {
+      padding: 5px 8px;
+      font-size: 10.5px;
+      border-radius: 8px;
+    }
+
     button:disabled {
       opacity: 0.45;
       cursor: not-allowed;
@@ -290,6 +307,7 @@
     .st-done { background: #e2e8f0; color: #475569; }
     .st-scam { background: #fee2e2; color: #b91c1c; }
     .st-rare { background: #ffedd5; color: #c2410c; }
+    .st-ban { background: #991b1b; color: #ffffff; }
 
     .author-line {
       font-size: 11px;
@@ -345,10 +363,17 @@
       color: var(--hint);
       background: var(--bg);
       border-radius: 8px;
-      padding: 6px 8px;
+      padding: 7px 8px;
       margin-top: 6px;
       line-height: 1.4;
       word-break: break-word;
+    }
+
+    .admin-user-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 5px;
     }
 
     .chat-list {
@@ -432,6 +457,10 @@
     <button id="tabChat" class="tab-btn" onclick="switchTab('chat')">💬 Чат</button>
   </div>
 
+  <div id="myBanBanner" class="ban-banner hidden">
+    ⛔ Вы добавлены в чёрный список за нарушения. Создание обменов, вход в сейф и отправка сообщений ограничены.
+  </div>
+
   <div class="honesty-banner">
     🤝 Все обмены — на вашей честности и совести. Автор бота не проверяет ссылки и ответственности за чужие действия не несёт.
   </div>
@@ -468,6 +497,16 @@
     <div class="row">
       <button id="mineScopeBtn" class="secondary" style="flex:1;" onclick="toggleMineScope()">🔒 Проверка всех сделок (пароль)</button>
     </div>
+
+    <div id="adminBlacklistPanel" class="card hidden">
+      <div style="font-weight: 800; font-size: 13px; margin-bottom: 6px;">⛔ Чёрный список по ID пользователя</div>
+      <div class="row" style="margin-bottom: 6px;">
+        <input type="text" id="blacklistIdInput" placeholder="Введи ID игрока (например 123456789)..." />
+        <button class="danger" onclick="addBlacklistFromInput()">В ЧС</button>
+      </div>
+      <div id="blacklistChips" style="font-size: 11px; color: var(--hint);"></div>
+    </div>
+
     <div class="row">
       <input type="text" id="auditSearchInput" placeholder="Поиск по имени, @username, ID или ссылке..." oninput="renderMyTrades()" />
     </div>
@@ -540,7 +579,7 @@
     <div class="modal-box">
       <div style="font-weight: 800; font-size: 16px; margin-bottom: 6px;">🔐 Доступ к проверке сделок</div>
       <p style="font-size: 12px; color: var(--hint); margin-bottom: 10px;">
-        Введи пароль администратора, чтобы просматривать все сделки, участников и ссылки.
+        Введи пароль администратора, чтобы просматривать все сделки, менять рейтинг и управлять ЧС.
       </p>
 
       <input type="password" id="adminPassInput" inputmode="numeric" placeholder="Пароль..." style="margin-bottom: 10px;" onkeypress="if(event.key==='Enter') verifyAdminPass()" />
@@ -596,6 +635,7 @@
     let trades = [];
     let chatMsgs = [];
     let usersMap = {};
+    let blacklistMap = {};
     let selectedBeastFilter = 'all';
     let boardMode = 'all';
     let createType = 'swap';
@@ -629,11 +669,28 @@
           renderMyTrades();
           renderChat();
         });
+
+        db.ref('zverki_blacklist').on('value', snap => {
+          blacklistMap = snap.val() || {};
+          updateBanBanner();
+          renderBlacklistPanel();
+          renderTrades();
+          renderMyTrades();
+          renderChat();
+        });
       } else {
         renderTrades();
         renderMyTrades();
         renderChat();
       }
+    }
+
+    function isBlacklisted(uid) {
+      return Boolean(uid && blacklistMap[String(uid)]);
+    }
+
+    function updateBanBanner() {
+      document.getElementById('myBanBanner').classList.toggle('hidden', !isBlacklisted(myId));
     }
 
     function ensureMyUserRecord() {
@@ -642,7 +699,7 @@
       ref.get().then(snap => {
         const payload = { name: myName, username: myUsername || '' };
         if (!snap.exists()) {
-          ref.set({ ...payload, success: 0, cancels: 0, scams: 0 });
+          ref.set({ ...payload, success: 0, cancels: 0, scams: 0, manualDelta: 0 });
         } else {
           ref.update(payload);
         }
@@ -650,25 +707,111 @@
     }
 
     function getUserRatingText(uid, fallbackName = 'Игрок', fallbackUsername = '') {
-      const u = usersMap[uid] || { name: fallbackName, username: fallbackUsername, success: 0, cancels: 0, scams: 0 };
+      const u = usersMap[uid] || { name: fallbackName, username: fallbackUsername, success: 0, cancels: 0, scams: 0, manualDelta: 0 };
       const scams = u.scams || 0;
       const cancels = u.cancels || 0;
       const success = u.success || 0;
+      const manualDelta = Number(u.manualDelta || 0);
       const total = success + cancels + scams;
-      const score = total === 0
-        ? '5.0'
-        : Math.max(1.0, Math.min(5.0, 5.0 - scams * 1.2 - cancels * 0.4 + success * 0.05)).toFixed(1);
+      const baseScore = total === 0
+        ? 5.0
+        : (5.0 - scams * 1.2 - cancels * 0.4 + success * 0.05);
+      const score = Math.max(1.0, Math.min(5.0, baseScore + manualDelta)).toFixed(1);
       const scamWarn = scams > 0 ? ` · ⚠️${scams}` : '';
+      const banWarn = isBlacklisted(uid) ? ' · ⛔ЧС' : '';
       return {
         name: u.name || fallbackName,
         username: u.username || fallbackUsername || '',
-        badge: `★ ${score} · ${success}✅${scamWarn}`
+        scams,
+        cancels,
+        success,
+        manualDelta,
+        badge: `★ ${score} · ${success}✅${scamWarn}${banWarn}`
       };
     }
 
     function updateMyRatingHeader() {
       const info = getUserRatingText(myId, myName, myUsername);
       document.getElementById('myRatingPill').textContent = `${info.name}: ${info.badge}`;
+    }
+
+    // Админ-функции: изменение рейтинга и чёрный список
+    function adjustUserRating(uid, field, delta) {
+      if (!isAdminUnlocked || !db || !uid) return;
+      const cur = usersMap[uid] || { success: 0, cancels: 0, scams: 0, manualDelta: 0 };
+      if (field === 'reset') {
+        db.ref('zverki_users/' + uid).update({ scams: 0, cancels: 0, manualDelta: 0 });
+        return;
+      }
+      const nextVal = Math.max(0, Number(cur[field] || 0) + delta);
+      db.ref('zverki_users/' + uid).update({ [field]: nextVal });
+    }
+
+    function adjustManualScore(uid, delta) {
+      if (!isAdminUnlocked || !db || !uid) return;
+      const cur = usersMap[uid] || { manualDelta: 0 };
+      const nextDelta = Math.max(-4, Math.min(4, Number((Number(cur.manualDelta || 0) + delta).toFixed(1))));
+      db.ref('zverki_users/' + uid).update({ manualDelta: nextDelta });
+    }
+
+    function setUserBlacklist(uid, banned) {
+      if (!isAdminUnlocked || !db || !uid) return;
+      const cleanId = String(uid).trim();
+      if (!cleanId) return;
+      if (banned) {
+        db.ref('zverki_blacklist/' + cleanId).set({ addedAt: Date.now(), by: myId });
+      } else {
+        db.ref('zverki_blacklist/' + cleanId).remove();
+      }
+    }
+
+    function addBlacklistFromInput() {
+      const input = document.getElementById('blacklistIdInput');
+      const val = (input.value || '').trim();
+      if (!val) return;
+      setUserBlacklist(val, true);
+      input.value = '';
+    }
+
+    function renderBlacklistPanel() {
+      const panel = document.getElementById('adminBlacklistPanel');
+      const chips = document.getElementById('blacklistChips');
+      if (!panel || !chips) return;
+      panel.classList.toggle('hidden', !isAdminUnlocked);
+      if (!isAdminUnlocked) return;
+
+      const ids = Object.keys(blacklistMap || {});
+      if (!ids.length) {
+        chips.textContent = 'Чёрный список пока пуст.';
+        return;
+      }
+      chips.innerHTML = ids.map(id => {
+        const u = usersMap[id] || {};
+        const label = u.name ? `${u.name} (${id})` : id;
+        return `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:3px 7px;margin:2px;">
+          ⛔ ${escapeHtml(label)}
+          <button class="secondary mini" onclick="setUserBlacklist('${escapeJs(id)}', false)">Снять</button>
+        </span>`;
+      }).join('');
+    }
+
+    function renderAdminUserControls(uid, labelPrefix) {
+      if (!isAdminUnlocked || !uid) return '';
+      const info = getUserRatingText(uid);
+      const banned = isBlacklisted(uid);
+      return `
+        <div class="admin-user-controls">
+          <span style="font-size:10px;font-weight:700;align-self:center;">${escapeHtml(labelPrefix)} (${escapeHtml(info.name)}):</span>
+          <button class="success mini" onclick="adjustUserRating('${escapeJs(uid)}', 'success', 1)">+1 ✅</button>
+          <button class="danger mini" onclick="adjustUserRating('${escapeJs(uid)}', 'scams', 1)">+1 ⚠️</button>
+          <button class="secondary mini" onclick="adjustManualScore('${escapeJs(uid)}', 0.5)">+0.5★</button>
+          <button class="secondary mini" onclick="adjustManualScore('${escapeJs(uid)}', -0.5)">-0.5★</button>
+          <button class="secondary mini" onclick="adjustUserRating('${escapeJs(uid)}', 'reset', 0)">Сброс ⚠️/★</button>
+          <button class="${banned ? 'success' : 'danger'} mini" onclick="setUserBlacklist('${escapeJs(uid)}', ${!banned})">
+            ${banned ? '✅ Снять из ЧС' : '⛔ В ЧС'}
+          </button>
+        </div>
+      `;
     }
 
     function isRareSwap(t) {
@@ -761,6 +904,7 @@
       showAllTradesInMine = true;
       closeAdminPassModal();
       updateMineScopeButton();
+      renderBlacklistPanel();
       renderMyTrades();
     }
 
@@ -825,6 +969,11 @@
     }
 
     function createTrade() {
+      if (isBlacklisted(myId)) {
+        alert('Вы в чёрном списке — выкладывать новые лоты нельзя.');
+        return;
+      }
+
       const giveBeast = document.getElementById('giveBeastSelect').value;
       const wantBeast = createType === 'swap' ? document.getElementById('wantBeastSelect').value : null;
       const linkCheck = validateExchangeUrl(document.getElementById('giveLinkInput').value);
@@ -871,6 +1020,10 @@
     }
 
     function openJoinModal(tradeId) {
+      if (isBlacklisted(myId)) {
+        alert('Вы в чёрном списке — входить в сейф обмена нельзя.');
+        return;
+      }
       const tr = trades.find(t => t.id === tradeId);
       if (!tr) return;
       if (tr.creatorId === myId) {
@@ -891,6 +1044,10 @@
 
     function submitPartnerLink() {
       if (!activeJoinTradeId || !db) return;
+      if (isBlacklisted(myId)) {
+        alert('Вы в чёрном списке — вход в сейф запрещён.');
+        return;
+      }
       const tr = trades.find(t => t.id === activeJoinTradeId);
       if (!tr) return;
 
@@ -921,6 +1078,10 @@
     }
 
     function claimGift(tradeId) {
+      if (isBlacklisted(myId)) {
+        alert('Вы в чёрном списке — забирать отдачи нельзя.');
+        return;
+      }
       const tr = trades.find(t => t.id === tradeId);
       if (!tr || !db) return;
       if (!confirm(`Забрать «${tr.giveBeast}» у ${tr.creatorName}? Объявление закроется, а отдающему добавится +1 к успешным отдачам.`)) return;
@@ -1004,33 +1165,38 @@
       const isClosed = t.status === 'completed' || t.status === 'scam_closed';
       const rare = isRareSwap(t);
       const rareBadge = rare ? '<span class="status-badge st-rare">⭐ Редкий</span>' : '';
+      const creatorBanBadge = isBlacklisted(t.creatorId) ? '<span class="status-badge st-ban">⛔ Автор в ЧС</span>' : '';
 
       if (isClosed && !allowClosedView) return '';
 
       const partnerInfo = t.partnerId ? getUserRatingText(t.partnerId, t.partnerName, t.partnerUsername) : null;
       const showAudit = isParticipant || (forceAuditView && isAdminUnlocked);
-      const auditHtml = `
+      const auditHtml = showAudit ? `
         <div class="audit-box">
           Лот #${escapeHtml(t.id)} · Автор: ${escapeHtml(creatorInfo.name)} (${escapeHtml(creatorInfo.username ? '@' + creatorInfo.username : 'ID: ' + t.creatorId)})
           ${partnerInfo ? `<br>Пара: ${escapeHtml(partnerInfo.name)} (${escapeHtml(partnerInfo.username ? '@' + partnerInfo.username : 'ID: ' + t.partnerId)})` : ''}
           ${(forceAuditView && isAdminUnlocked) ? `<br>Ссылка автора: ${escapeHtml(t.creatorLink || '—')}${t.partnerLink ? `<br>Ссылка пары: ${escapeHtml(t.partnerLink)}` : ''}` : ''}
+          ${(forceAuditView && isAdminUnlocked) ? `
+            ${renderAdminUserControls(t.creatorId, 'Автор')}
+            ${t.partnerId ? renderAdminUserControls(t.partnerId, 'Пара') : ''}
+          ` : ''}
         </div>
-      `;
+      ` : '';
 
       if (isClosed) {
         const badgeClass = t.status === 'scam_closed' ? 'st-scam' : 'st-done';
         const badgeText = t.status === 'scam_closed' ? '⚠️ Жалоба / Спор' : 'Завершён';
         return `
-          <div class="card" style="opacity:0.9;">
+          <div class="card" style="opacity:0.92;">
             <div class="trade-top">
               <div class="trade-swap">${isGift ? `🎁 Даром: ${t.giveBeast}` : `🐾 ${t.giveBeast} ⇄ ${t.wantBeast}`}</div>
-              <div class="badges-wrap">${rareBadge}<span class="status-badge ${badgeClass}">${badgeText}</span></div>
+              <div class="badges-wrap">${rareBadge}${creatorBanBadge}<span class="status-badge ${badgeClass}">${badgeText}</span></div>
             </div>
             <div class="author-line">
               <span>Создал: <strong>${escapeHtml(creatorInfo.name)}</strong> (${creatorInfo.badge})</span>
               <span>${partnerInfo ? `Пара: <strong>${escapeHtml(partnerInfo.name)}</strong> (${partnerInfo.badge})` : ''}</span>
             </div>
-            ${showAudit ? auditHtml : ''}
+            ${auditHtml}
           </div>
         `;
       }
@@ -1049,7 +1215,7 @@
           <div class="card">
             <div class="trade-top">
               <div class="trade-swap">🎁 Отдам даром: ${t.giveBeast}</div>
-              <span class="status-badge st-gift">Даром</span>
+              <div class="badges-wrap">${creatorBanBadge}<span class="status-badge st-gift">Даром</span></div>
             </div>
             <div class="author-line">
               <span>Отдаёт: <strong>${escapeHtml(creatorInfo.name)}</strong></span>
@@ -1060,7 +1226,7 @@
               <div class="link-box"><a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a></div>
             </div>
             <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
-            ${showAudit ? auditHtml : ''}
+            ${auditHtml}
           </div>
         `;
       }
@@ -1128,7 +1294,7 @@
         <div class="card">
           <div class="trade-top">
             <div class="trade-swap">🐾 ${t.giveBeast} ⇄ ${t.wantBeast}</div>
-            <div class="badges-wrap">${rareBadge}${badgeHtml}</div>
+            <div class="badges-wrap">${rareBadge}${creatorBanBadge}${badgeHtml}</div>
           </div>
           <div class="author-line">
             <span>Автор: <strong>${escapeHtml(creatorInfo.name)}</strong></span>
@@ -1137,7 +1303,7 @@
           ${safeHtml}
           ${readyBoxHtml}
           <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
-          ${showAudit ? auditHtml : ''}
+          ${auditHtml}
         </div>
       `;
     }
@@ -1204,6 +1370,10 @@
     }
 
     function sendChatMessage() {
+      if (isBlacklisted(myId)) {
+        alert('Вы в чёрном списке — отправка сообщений в чат запрещена.');
+        return;
+      }
       const input = document.getElementById('chatInput');
       const text = input.value.trim();
       if (!text || !db) return;
