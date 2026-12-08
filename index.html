@@ -57,7 +57,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 190px;
+      max-width: 210px;
     }
 
     .tabs {
@@ -68,7 +68,7 @@
       padding: 4px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .tab-btn {
@@ -85,6 +85,18 @@
     .tab-btn.active {
       background: var(--btn);
       color: var(--btn-text);
+    }
+
+    .honesty-banner {
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+      border-radius: 12px;
+      padding: 8px 11px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      margin-bottom: 10px;
+      font-weight: 600;
     }
 
     .mode-switch {
@@ -131,7 +143,7 @@
 
     .pair-row {
       display: grid;
-      grid-template-columns: 1fr auto 1fr auto;
+      grid-template-columns: 1fr auto 1fr;
       gap: 6px;
       align-items: center;
     }
@@ -211,6 +223,11 @@
       cursor: pointer;
     }
 
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     .filter-pills {
       display: flex;
       gap: 6px;
@@ -252,6 +269,13 @@
       font-weight: 800;
     }
 
+    .badges-wrap {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
     .status-badge {
       font-size: 10px;
       font-weight: 800;
@@ -264,6 +288,8 @@
     .st-gift { background: #f3e8ff; color: #7e22ce; }
     .st-safe { background: #fef3c7; color: #b45309; }
     .st-done { background: #e2e8f0; color: #475569; }
+    .st-scam { background: #fee2e2; color: #b91c1c; }
+    .st-rare { background: #ffedd5; color: #c2410c; }
 
     .author-line {
       font-size: 11px;
@@ -292,6 +318,37 @@
       border-radius: 8px;
       font-size: 11px;
       margin-top: 4px;
+    }
+
+    .ready-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+
+    .ready-check input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .audit-box {
+      font-size: 10.5px;
+      color: var(--hint);
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-top: 6px;
+      line-height: 1.4;
+      word-break: break-word;
     }
 
     .chat-list {
@@ -375,6 +432,10 @@
     <button id="tabChat" class="tab-btn" onclick="switchTab('chat')">💬 Чат</button>
   </div>
 
+  <div class="honesty-banner">
+    🤝 Все обмены — на вашей честности и совести. Автор бота не проверяет ссылки и ответственности за чужие действия не несёт.
+  </div>
+
   <!-- ВКЛАДКА 1: ДОСКА ОБМЕНОВ И ОТДАЧ -->
   <div id="viewBoard">
     <div class="mode-switch">
@@ -402,8 +463,14 @@
     <div id="tradesContainer"></div>
   </div>
 
-  <!-- ВКЛАДКА 2: МОИ ОБМЕНЫ И ОТДАЧИ -->
+  <!-- ВКЛАДКА 2: МОИ ОБМЕНЫ И ОТДАЧИ + АДМИН-ДОСТУП ПО ПАРОЛЮ -->
   <div id="viewMine" class="hidden">
+    <div class="row">
+      <button id="mineScopeBtn" class="secondary" style="flex:1;" onclick="toggleMineScope()">🔒 Проверка всех сделок (пароль)</button>
+    </div>
+    <div class="row">
+      <input type="text" id="auditSearchInput" placeholder="Поиск по имени, @username, ID или ссылке..." oninput="renderMyTrades()" />
+    </div>
     <div id="myTradesContainer"></div>
   </div>
 
@@ -427,7 +494,7 @@
       <label style="font-size: 11px; color: var(--hint); display: block; margin-bottom: 4px;">Ссылка на передачу (market.yandex.ru/cc/...):</label>
       <input type="url" id="giveLinkInput" placeholder="https://market.yandex.ru/cc/..." style="margin-bottom: 6px;" />
       <div id="createHint" style="font-size: 11px; color: var(--hint); margin-bottom: 10px;">
-        Одну и ту же ссылку нельзя выложить повторно.
+        Указывай ссылку строго на того зверька, которого отдаёшь. На редких зверьках перед обменом можно списаться и поставить галочку готовности.
       </div>
 
       <button id="createSubmitBtn" class="primary" style="width: 100%;" onclick="createTrade()">🔒 Закрыть в сейф и выложить</button>
@@ -468,6 +535,23 @@
     </div>
   </div>
 
+  <!-- МОДАЛКА: ПАРОЛЬ ДЛЯ ПРОВЕРКИ ВСЕХ СДЕЛОК -->
+  <div id="adminPassModal" class="modal-overlay">
+    <div class="modal-box">
+      <div style="font-weight: 800; font-size: 16px; margin-bottom: 6px;">🔐 Доступ к проверке сделок</div>
+      <p style="font-size: 12px; color: var(--hint); margin-bottom: 10px;">
+        Введи пароль администратора, чтобы просматривать все сделки, участников и ссылки.
+      </p>
+
+      <input type="password" id="adminPassInput" inputmode="numeric" placeholder="Пароль..." style="margin-bottom: 10px;" onkeypress="if(event.key==='Enter') verifyAdminPass()" />
+
+      <div class="row" style="margin-bottom: 0;">
+        <button class="secondary" style="flex: 1;" onclick="closeAdminPassModal()">Отмена</button>
+        <button class="primary" style="flex: 1;" onclick="verifyAdminPass()">Открыть</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const BEASTS = [
       'Гошан', 'Ари', 'Зефирка', 'Ломтик',
@@ -476,6 +560,9 @@
       'Жерар', 'Семечка', 'Дзенни', 'Аристарх',
       'Нудлс'
     ];
+
+    const RARE_BEASTS = ['Борисовна', 'Дон Педро', 'Жерар', 'Семечка', 'Дзенни', 'Аристарх', 'Нудлс'];
+    const ADMIN_PASSWORD = '251007';
 
     const firebaseConfig = {
       apiKey: "AIzaSyCn0vAXuTsz3c8e_6rFvoYi3v65XNflRTc",
@@ -503,7 +590,8 @@
     const tgUser = tg?.initDataUnsafe?.user;
     const myId = String(tgUser?.id || localStorage.getItem('zverki_uid') || ('u_' + Math.random().toString(36).slice(2, 8)));
     localStorage.setItem('zverki_uid', myId);
-    const myName = tgUser?.first_name || tgUser?.username || ('Игрок_' + myId.slice(-4));
+    const myUsername = tgUser?.username ? tgUser.username.replace(/^@/, '') : '';
+    const myName = tgUser?.first_name || (myUsername ? '@' + myUsername : ('Игрок_' + myId.slice(-4)));
 
     let trades = [];
     let chatMsgs = [];
@@ -511,6 +599,8 @@
     let selectedBeastFilter = 'all';
     let boardMode = 'all';
     let createType = 'swap';
+    let isAdminUnlocked = false;
+    let showAllTradesInMine = false;
     let activeJoinTradeId = null;
 
     function init() {
@@ -550,29 +640,59 @@
       if (!db) return;
       const ref = db.ref('zverki_users/' + myId);
       ref.get().then(snap => {
+        const payload = { name: myName, username: myUsername || '' };
         if (!snap.exists()) {
-          ref.set({ name: myName, success: 0, cancels: 0 });
+          ref.set({ ...payload, success: 0, cancels: 0, scams: 0 });
         } else {
-          ref.update({ name: myName });
+          ref.update(payload);
         }
       }).catch(() => {});
     }
 
-    function getUserRatingText(uid, fallbackName = 'Игрок') {
-      const u = usersMap[uid] || { name: fallbackName, success: 0, cancels: 0 };
-      const total = (u.success || 0) + (u.cancels || 0);
+    function getUserRatingText(uid, fallbackName = 'Игрок', fallbackUsername = '') {
+      const u = usersMap[uid] || { name: fallbackName, username: fallbackUsername, success: 0, cancels: 0, scams: 0 };
+      const scams = u.scams || 0;
+      const cancels = u.cancels || 0;
+      const success = u.success || 0;
+      const total = success + cancels + scams;
       const score = total === 0
         ? '5.0'
-        : Math.max(1.0, Math.min(5.0, 5.0 - (u.cancels || 0) * 0.4 + (u.success || 0) * 0.05)).toFixed(1);
+        : Math.max(1.0, Math.min(5.0, 5.0 - scams * 1.2 - cancels * 0.4 + success * 0.05)).toFixed(1);
+      const scamWarn = scams > 0 ? ` · ⚠️${scams}` : '';
       return {
         name: u.name || fallbackName,
-        badge: `★ ${score} · ${u.success || 0}✅`
+        username: u.username || fallbackUsername || '',
+        badge: `★ ${score} · ${success}✅${scamWarn}`
       };
     }
 
     function updateMyRatingHeader() {
-      const info = getUserRatingText(myId, myName);
-      document.getElementById('myRatingPill').textContent = `${myName}: ${info.badge}`;
+      const info = getUserRatingText(myId, myName, myUsername);
+      document.getElementById('myRatingPill').textContent = `${info.name}: ${info.badge}`;
+    }
+
+    function isRareSwap(t) {
+      return t.type !== 'gift' && (RARE_BEASTS.includes(t.giveBeast) || RARE_BEASTS.includes(t.wantBeast));
+    }
+
+    function openUserDmOrChat(uid, fallbackName, fallbackUsername) {
+      const info = getUserRatingText(uid, fallbackName, fallbackUsername);
+      const uname = (info.username || '').replace(/^@/, '');
+      if (uname) {
+        const url = `https://t.me/${uname}`;
+        if (tg && typeof tg.openTelegramLink === 'function') {
+          tg.openTelegramLink(url);
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+        return;
+      }
+      switchTab('chat');
+      const input = document.getElementById('chatInput');
+      if (input) {
+        input.value = `${info.name}, напиши в ЛС или сюда по обмену — `;
+        input.focus();
+      }
     }
 
     function populateBeastSelects() {
@@ -615,6 +735,42 @@
       renderTrades();
     }
 
+    function toggleMineScope() {
+      if (!isAdminUnlocked) {
+        document.getElementById('adminPassInput').value = '';
+        document.getElementById('adminPassModal').style.display = 'flex';
+        setTimeout(() => document.getElementById('adminPassInput').focus(), 50);
+        return;
+      }
+      showAllTradesInMine = !showAllTradesInMine;
+      updateMineScopeButton();
+      renderMyTrades();
+    }
+
+    function closeAdminPassModal() {
+      document.getElementById('adminPassModal').style.display = 'none';
+    }
+
+    function verifyAdminPass() {
+      const val = (document.getElementById('adminPassInput').value || '').trim();
+      if (val !== ADMIN_PASSWORD) {
+        alert('Неверный пароль');
+        return;
+      }
+      isAdminUnlocked = true;
+      showAllTradesInMine = true;
+      closeAdminPassModal();
+      updateMineScopeButton();
+      renderMyTrades();
+    }
+
+    function updateMineScopeButton() {
+      const btn = document.getElementById('mineScopeBtn');
+      btn.textContent = showAllTradesInMine ? '🕵️ Все сделки (админ)' : '👤 Только мои сделки';
+      btn.classList.toggle('primary', showAllTradesInMine);
+      btn.classList.toggle('secondary', !showAllTradesInMine);
+    }
+
     function setCreateType(type) {
       createType = type;
       document.getElementById('createTypeSwap').classList.toggle('active', type === 'swap');
@@ -648,10 +804,9 @@
       try {
         const u = new URL(clean);
         const host = u.hostname.toLowerCase();
-        const allowedHosts = ['market.yandex.ru', 'ya.cc', 'yandex.ru', 'market.yandex.by', 'market.yandex.kz'];
-        const isAllowed = allowedHosts.some(h => host === h || host.endsWith('.' + h));
-        if (u.protocol !== 'https:' || !isAllowed) {
-          return { ok: false, error: 'Ссылка должна вести на market.yandex.ru, yandex.ru или ya.cc (https://)' };
+        const isYandexCc = (host === 'market.yandex.ru' && u.pathname.startsWith('/cc/')) || host === 'ya.cc';
+        if (u.protocol !== 'https:' || !isYandexCc) {
+          return { ok: false, error: 'Нужна ссылка вида https://market.yandex.ru/cc/... или https://ya.cc/...' };
         }
         return { ok: true, url: clean };
       } catch (e) {
@@ -695,13 +850,16 @@
         type: createType,
         creatorId: myId,
         creatorName: myName,
+        creatorUsername: myUsername || '',
         giveBeast,
         wantBeast,
         creatorLink: linkCheck.url,
         partnerId: null,
         partnerName: null,
+        partnerUsername: '',
         partnerLink: null,
         status: createType === 'gift' ? 'gift_open' : 'waiting_partner',
+        readyBy: {},
         confirmedBy: {},
         createdAt: Date.now()
       };
@@ -721,7 +879,7 @@
       }
       activeJoinTradeId = tradeId;
       document.getElementById('joinSafeDesc').textContent =
-        `${tr.creatorName} отдаёт «${tr.giveBeast}» и хочет «${tr.wantBeast}». Загрузи свою ссылку — тогда сейф откроет обе ссылки сразу.`;
+        `${tr.creatorName} отдаёт «${tr.giveBeast}» и хочет «${tr.wantBeast}». Загрузи ссылку строго на «${tr.wantBeast}» — тогда сейф откроет обе ссылки сразу.`;
       document.getElementById('partnerLinkInput').value = '';
       document.getElementById('joinSafeModal').style.display = 'flex';
     }
@@ -749,6 +907,7 @@
       db.ref('zverki_trades/' + activeJoinTradeId).update({
         partnerId: myId,
         partnerName: myName,
+        partnerUsername: myUsername || '',
         partnerLink: linkCheck.url,
         status: 'safe_unlocked'
       }).then(() => {
@@ -756,16 +915,22 @@
       });
     }
 
+    function toggleReadyFlag(tradeId, isChecked) {
+      if (!db) return;
+      db.ref(`zverki_trades/${tradeId}/readyBy/${myId}`).set(Boolean(isChecked));
+    }
+
     function claimGift(tradeId) {
       const tr = trades.find(t => t.id === tradeId);
       if (!tr || !db) return;
       if (!confirm(`Забрать «${tr.giveBeast}» у ${tr.creatorName}? Объявление закроется, а отдающему добавится +1 к успешным отдачам.`)) return;
 
-      const cStats = usersMap[tr.creatorId] || { success: 0, cancels: 0 };
+      const cStats = usersMap[tr.creatorId] || { success: 0, cancels: 0, scams: 0 };
       const updates = {
         [`zverki_trades/${tradeId}/status`]: 'completed',
         [`zverki_trades/${tradeId}/partnerId`]: myId,
         [`zverki_trades/${tradeId}/partnerName`]: myName,
+        [`zverki_trades/${tradeId}/partnerUsername`]: myUsername || '',
         [`zverki_users/${tr.creatorId}/success`]: (cStats.success || 0) + 1
       };
       db.ref().update(updates);
@@ -775,6 +940,14 @@
       const tr = trades.find(t => t.id === tradeId);
       if (!tr || !db) return;
 
+      if (isRareSwap(tr)) {
+        const readyMap = tr.readyBy || {};
+        if (!readyMap[tr.creatorId] || !readyMap[tr.partnerId]) {
+          alert('Для редкого обмена оба участника должны сначала списаться и поставить галочку «К обмену готов».');
+          return;
+        }
+      }
+
       const nextConfirmed = { ...(tr.confirmedBy || {}), [myId]: true };
       const bothConfirmed = !!(nextConfirmed[tr.creatorId] && nextConfirmed[tr.partnerId]);
 
@@ -783,12 +956,29 @@
         updates[`zverki_trades/${tradeId}/status`] = 'completed';
         updates[`zverki_trades/${tradeId}/scored`] = true;
 
-        const cStats = usersMap[tr.creatorId] || { success: 0, cancels: 0 };
-        const pStats = usersMap[tr.partnerId] || { success: 0, cancels: 0 };
+        const cStats = usersMap[tr.creatorId] || { success: 0, cancels: 0, scams: 0 };
+        const pStats = usersMap[tr.partnerId] || { success: 0, cancels: 0, scams: 0 };
         updates[`zverki_users/${tr.creatorId}/success`] = (cStats.success || 0) + 1;
         updates[`zverki_users/${tr.partnerId}/success`] = (pStats.success || 0) + 1;
       }
 
+      db.ref().update(updates);
+    }
+
+    function reportFakeLink(tradeId) {
+      const tr = trades.find(t => t.id === tradeId);
+      if (!tr || !db) return;
+      const accusedId = tr.creatorId === myId ? tr.partnerId : tr.creatorId;
+      if (!accusedId) return;
+
+      const accusedName = tr.creatorId === myId ? tr.partnerName : tr.creatorName;
+      if (!confirm(`Пожаловаться на ${accusedName || 'участника'} за подмену ссылки или не того зверька? Сделка закроется, а ему пойдёт жалоба в рейтинг.`)) return;
+
+      const aStats = usersMap[accusedId] || { success: 0, cancels: 0, scams: 0 };
+      const updates = {
+        [`zverki_trades/${tradeId}/status`]: 'scam_closed',
+        [`zverki_users/${accusedId}/scams`]: (aStats.scams || 0) + 1
+      };
       db.ref().update(updates);
     }
 
@@ -799,33 +989,48 @@
 
       const updates = { [`zverki_trades/${tradeId}/status`]: 'completed' };
       if (tr.type !== 'gift' && tr.partnerId && tr.partnerId !== myId) {
-        const pStats = usersMap[tr.partnerId] || { success: 0, cancels: 0 };
+        const pStats = usersMap[tr.partnerId] || { success: 0, cancels: 0, scams: 0 };
         updates[`zverki_users/${tr.partnerId}/cancels`] = (pStats.cancels || 0) + 1;
       }
       db.ref().update(updates);
     }
 
-    function renderTradeCard(t, allowCompletedView = false) {
-      const creatorInfo = getUserRatingText(t.creatorId, t.creatorName);
+    function renderTradeCard(t, allowClosedView = false, forceAuditView = false) {
+      const creatorInfo = getUserRatingText(t.creatorId, t.creatorName, t.creatorUsername);
       const isCreator = t.creatorId === myId;
       const isPartner = t.partnerId === myId;
       const isParticipant = isCreator || isPartner;
       const isGift = t.type === 'gift';
-      const isCompleted = t.status === 'completed';
+      const isClosed = t.status === 'completed' || t.status === 'scam_closed';
+      const rare = isRareSwap(t);
+      const rareBadge = rare ? '<span class="status-badge st-rare">⭐ Редкий</span>' : '';
 
-      if (isCompleted && !allowCompletedView) return '';
+      if (isClosed && !allowClosedView) return '';
 
-      if (isCompleted) {
+      const partnerInfo = t.partnerId ? getUserRatingText(t.partnerId, t.partnerName, t.partnerUsername) : null;
+      const showAudit = isParticipant || (forceAuditView && isAdminUnlocked);
+      const auditHtml = `
+        <div class="audit-box">
+          Лот #${escapeHtml(t.id)} · Автор: ${escapeHtml(creatorInfo.name)} (${escapeHtml(creatorInfo.username ? '@' + creatorInfo.username : 'ID: ' + t.creatorId)})
+          ${partnerInfo ? `<br>Пара: ${escapeHtml(partnerInfo.name)} (${escapeHtml(partnerInfo.username ? '@' + partnerInfo.username : 'ID: ' + t.partnerId)})` : ''}
+          ${(forceAuditView && isAdminUnlocked) ? `<br>Ссылка автора: ${escapeHtml(t.creatorLink || '—')}${t.partnerLink ? `<br>Ссылка пары: ${escapeHtml(t.partnerLink)}` : ''}` : ''}
+        </div>
+      `;
+
+      if (isClosed) {
+        const badgeClass = t.status === 'scam_closed' ? 'st-scam' : 'st-done';
+        const badgeText = t.status === 'scam_closed' ? '⚠️ Жалоба / Спор' : 'Завершён';
         return `
-          <div class="card" style="opacity:0.8;">
+          <div class="card" style="opacity:0.9;">
             <div class="trade-top">
               <div class="trade-swap">${isGift ? `🎁 Даром: ${t.giveBeast}` : `🐾 ${t.giveBeast} ⇄ ${t.wantBeast}`}</div>
-              <span class="status-badge st-done">Завершён</span>
+              <div class="badges-wrap">${rareBadge}<span class="status-badge ${badgeClass}">${badgeText}</span></div>
             </div>
             <div class="author-line">
-              <span>Создал: <strong>${creatorInfo.name}</strong></span>
-              <span>${t.partnerName ? `Пара: <strong>${escapeHtml(t.partnerName)}</strong>` : ''}</span>
+              <span>Создал: <strong>${escapeHtml(creatorInfo.name)}</strong> (${creatorInfo.badge})</span>
+              <span>${partnerInfo ? `Пара: <strong>${escapeHtml(partnerInfo.name)}</strong> (${partnerInfo.badge})` : ''}</span>
             </div>
+            ${showAudit ? auditHtml : ''}
           </div>
         `;
       }
@@ -847,7 +1052,7 @@
               <span class="status-badge st-gift">Даром</span>
             </div>
             <div class="author-line">
-              <span>Отдаёт: <strong>${creatorInfo.name}</strong></span>
+              <span>Отдаёт: <strong>${escapeHtml(creatorInfo.name)}</strong></span>
               <span>${creatorInfo.badge}</span>
             </div>
             <div class="safe-box">
@@ -855,12 +1060,14 @@
               <div class="link-box"><a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a></div>
             </div>
             <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
+            ${showAudit ? auditHtml : ''}
           </div>
         `;
       }
 
       let badgeHtml = '<span class="status-badge st-open">Ждёт пару</span>';
       let safeHtml = `<div class="safe-box">🔒 Ссылка создателя в сейфе. Загрузи свою ссылку, чтобы открыть обе сразу.</div>`;
+      let readyBoxHtml = '';
       let actionsHtml = '';
 
       if (t.status === 'waiting_partner') {
@@ -870,24 +1077,49 @@
           actionsHtml = `<button class="primary" style="flex:1;" onclick="openJoinModal('${t.id}')">🔒 Предложить обмен (загрузить ссылку)</button>`;
         }
       } else if (t.status === 'safe_unlocked') {
-        const partnerInfo = getUserRatingText(t.partnerId, t.partnerName);
         badgeHtml = '<span class="status-badge st-safe">🔓 Сейф открыт</span>';
+        const otherId = isCreator ? t.partnerId : t.creatorId;
+        const otherInfo = isCreator ? partnerInfo : creatorInfo;
+        const chatBtnLabel = otherInfo?.username ? `💬 В ЛС @${otherInfo.username}` : '💬 В чат';
+
         safeHtml = `
           <div class="safe-box">
-            <div><strong>${creatorInfo.name}</strong> (${t.giveBeast}):</div>
+            <div><strong>${escapeHtml(creatorInfo.name)}</strong> (${t.giveBeast}):</div>
             <div class="link-box">${isParticipant ? `<a href="${t.creatorLink}" target="_blank">${t.creatorLink}</a>` : '🔒 Скрыто (обмен уже в сейфе с другим участником)'}</div>
-            <div style="margin-top:6px;"><strong>${partnerInfo.name}</strong> (${t.wantBeast}):</div>
+            <div style="margin-top:6px;"><strong>${escapeHtml(partnerInfo.name)}</strong> (${t.wantBeast}):</div>
             <div class="link-box">${isParticipant ? `<a href="${t.partnerLink}" target="_blank">${t.partnerLink}</a>` : '🔒 Скрыто'}</div>
+            ${isParticipant ? `
+              <div style="margin-top:8px;">
+                <button class="secondary" style="width:100%;" onclick="openUserDmOrChat('${otherId}', '${escapeJs(otherInfo.name)}', '${escapeJs(otherInfo.username)}')">
+                  ${escapeHtml(chatBtnLabel)} — договориться перед обменом
+                </button>
+              </div>
+            ` : ''}
           </div>
         `;
 
         if (isParticipant) {
+          const readyMap = t.readyBy || {};
+          const myReady = Boolean(readyMap[myId]);
+          const otherReady = Boolean(readyMap[otherId]);
+          const bothReady = myReady && otherReady;
+
+          if (rare) {
+            readyBoxHtml = `
+              <label class="ready-check">
+                <input type="checkbox" ${myReady ? 'checked' : ''} onchange="toggleReadyFlag('${t.id}', this.checked)" />
+                <span>Всё проверил, к обмену готов ${otherReady ? '(второй готов ✅)' : '(ждём второго)'}</span>
+              </label>
+            `;
+          }
+
           const myConfirmed = !!(t.confirmedBy && t.confirmedBy[myId]);
+          const confirmDisabled = myConfirmed || (rare && !bothReady);
           actionsHtml = `
-            <button class="success" style="flex:1;" ${myConfirmed ? 'disabled' : ''} onclick="confirmTradeSuccess('${t.id}')">
-              ${myConfirmed ? '✅ Ждём второго' : '✅ Зверёк получен'}
+            <button class="success" style="flex:1;" ${confirmDisabled ? 'disabled' : ''} onclick="confirmTradeSuccess('${t.id}')">
+              ${myConfirmed ? '✅ Ждём второго' : (rare && !bothReady ? '⏳ Нужны обе галочки' : '✅ Зверёк получен')}
             </button>
-            <button class="danger" onclick="cancelOrReportTrade('${t.id}')">⚠️ Отмена / Спор</button>
+            <button class="danger" onclick="reportFakeLink('${t.id}')">🚩 Подмена</button>
           `;
         }
       }
@@ -896,14 +1128,16 @@
         <div class="card">
           <div class="trade-top">
             <div class="trade-swap">🐾 ${t.giveBeast} ⇄ ${t.wantBeast}</div>
-            ${badgeHtml}
+            <div class="badges-wrap">${rareBadge}${badgeHtml}</div>
           </div>
           <div class="author-line">
-            <span>Автор: <strong>${creatorInfo.name}</strong></span>
+            <span>Автор: <strong>${escapeHtml(creatorInfo.name)}</strong></span>
             <span>${creatorInfo.badge}</span>
           </div>
           ${safeHtml}
+          ${readyBoxHtml}
           <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
+          ${showAudit ? auditHtml : ''}
         </div>
       `;
     }
@@ -914,7 +1148,7 @@
       const pairWant = document.getElementById('filterWantSelect').value;
 
       const list = trades.filter(t => {
-        if (t.status === 'completed') return false;
+        if (t.status === 'completed' || t.status === 'scam_closed') return false;
         const isGift = t.type === 'gift';
         if (boardMode === 'swap' && isGift) return false;
         if (boardMode === 'gift' && !isGift) return false;
@@ -926,7 +1160,8 @@
         const matchQuery = !q
           || (t.giveBeast || '').toLowerCase().includes(q)
           || (t.wantBeast || '').toLowerCase().includes(q)
-          || (t.creatorName || '').toLowerCase().includes(q);
+          || (t.creatorName || '').toLowerCase().includes(q)
+          || (t.creatorUsername || '').toLowerCase().includes(q);
         return matchBeast && matchQuery;
       });
 
@@ -936,18 +1171,36 @@
         return;
       }
 
-      el.innerHTML = list.map(t => renderTradeCard(t, false)).join('');
+      el.innerHTML = list.map(t => renderTradeCard(t, false, false)).join('');
     }
 
     function renderMyTrades() {
-      const mine = trades.filter(t => t.creatorId === myId || t.partnerId === myId);
+      const q = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+      const allowAll = isAdminUnlocked && showAllTradesInMine;
+      const baseList = allowAll
+        ? trades
+        : trades.filter(t => t.creatorId === myId || t.partnerId === myId);
+
+      const filtered = baseList.filter(t => {
+        if (!q) return true;
+        return [
+          t.id, t.creatorId, t.creatorName, t.creatorUsername,
+          t.partnerId, t.partnerName, t.partnerUsername,
+          t.creatorLink, t.partnerLink, t.giveBeast, t.wantBeast
+        ].some(v => String(v || '').toLowerCase().includes(q));
+      });
+
       const el = document.getElementById('myTradesContainer');
-      if (!mine.length) {
-        el.innerHTML = '<div class="card" style="text-align:center;color:var(--hint);font-size:13px;">У тебя пока нет выложенных обменов или отдач. Зайди во вкладку «➕ Выложить»!</div>';
+      if (!filtered.length) {
+        el.innerHTML = `<div class="card" style="text-align:center;color:var(--hint);font-size:13px;">${
+          allowAll
+            ? 'По этому запросу сделок не найдено.'
+            : 'У тебя пока нет выложенных обменов или отдач. Зайди во вкладку «➕ Выложить»!'
+        }</div>`;
         return;
       }
 
-      el.innerHTML = mine.map(t => renderTradeCard(t, true)).join('');
+      el.innerHTML = filtered.map(t => renderTradeCard(t, true, allowAll)).join('');
     }
 
     function sendChatMessage() {
@@ -958,6 +1211,7 @@
       db.ref('zverki_chat').push({
         uid: myId,
         name: myName,
+        username: myUsername || '',
         text,
         ts: Date.now()
       }).then(() => {
@@ -973,11 +1227,11 @@
       }
 
       el.innerHTML = chatMsgs.map(m => {
-        const info = getUserRatingText(m.uid, m.name);
+        const info = getUserRatingText(m.uid, m.name, m.username);
         return `
           <div class="chat-msg">
             <div class="chat-meta">
-              <strong>${info.name}</strong>
+              <strong>${escapeHtml(info.name)}</strong>
               <span>${info.badge}</span>
             </div>
             <div>${escapeHtml(m.text)}</div>
@@ -991,6 +1245,10 @@
       return String(str).replace(/[&<>"']/g, s => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[s]));
+    }
+
+    function escapeJs(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
     init();
